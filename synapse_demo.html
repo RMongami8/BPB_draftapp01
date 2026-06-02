@@ -64,6 +64,18 @@
         /* ── General ── */
         .transition-all-300 { transition: all 0.3s cubic-bezier(0.4,0,0.2,1); }
         .gradient-border { background: linear-gradient(#1e293b, #1e293b) padding-box, linear-gradient(135deg, #06b6d4, #6366f1) border-box; border: 2px solid transparent; }
+
+        /* ── Language toggle ── */
+        .lang-btn { cursor: pointer; transition: all .2s; font-weight: 700; }
+        .lang-btn.active { color: #06b6d4; }
+
+        /* ── Health topic cards ── */
+        .topic-card { cursor: pointer; transition: transform 0.2s, box-shadow 0.2s; }
+        .topic-card:active { transform: scale(0.97); }
+        .topic-detail-chip { display: inline-flex; align-items: center; gap: 4px; background: rgba(255,255,255,0.12); border-radius: 20px; padding: 3px 10px; font-size: 10px; font-weight: 600; margin: 2px; }
+        .topic-list-item::before { content: '✓'; margin-right: 5px; opacity: 0.7; }
+        .topic-action-btn { transition: all 0.2s; }
+        .topic-action-btn:hover { filter: brightness(1.1); }
     </style>
 </head>
 <body class="text-slate-100 min-h-screen flex flex-col overflow-x-hidden">
@@ -142,9 +154,11 @@
                         <div class="bg-cyan-500 p-1.5 rounded-lg"><i data-lucide="activity" class="w-4 h-4 text-white"></i></div>
                         <span class="font-black tracking-wider text-base">Synapse</span>
                     </div>
-                    <div class="flex items-center space-x-1 text-[10px] bg-indigo-950/60 px-2 py-1 rounded-full border border-indigo-700/50">
-                        <span class="text-cyan-300 font-bold">EN</span><span class="text-slate-500">|</span><span>KH</span>
-                    </div>
+                    <button onclick="toggleLang()" id="app-lang-toggle" class="flex items-center space-x-1 text-[10px] bg-indigo-950/60 px-2 py-1 rounded-full border border-indigo-700/50 hover:border-cyan-500/60 transition-all">
+                        <span id="app-lang-en" class="lang-btn active">EN</span>
+                        <span class="text-slate-500">|</span>
+                        <span id="app-lang-ja" class="lang-btn text-slate-300">JP</span>
+                    </button>
                 </div>
 
                 <!-- Screen container -->
@@ -457,8 +471,8 @@ const SCREENS = {
     home: () => `
     <div class="app-screen bg-slate-50 overflow-y-auto no-scrollbar p-5 space-y-4">
         <div class="bg-gradient-to-br from-indigo-600 to-cyan-600 rounded-2xl p-5 text-white">
-            <div class="text-[11px] font-semibold opacity-80 mb-1">Good morning 👋</div>
-            <div class="font-extrabold text-lg leading-tight">How are you feeling today, Sophea?</div>
+            <div class="text-[11px] font-semibold opacity-80 mb-1">${t('greeting_sub')}</div>
+            <div class="font-extrabold text-lg leading-tight">${t('greeting')}</div>
             <div class="mt-3 flex gap-2 text-[11px] font-bold">
                 <button onclick="switchScreen('checker')" class="bg-white/20 hover:bg-white/30 px-3 py-1.5 rounded-lg flex items-center gap-1 transition-all">
                     <svg xmlns='http://www.w3.org/2000/svg' class='w-3.5 h-3.5' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.5'><path d='M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2z'/><path d='M12 6v6l4 2'/></svg>
@@ -478,15 +492,27 @@ const SCREENS = {
             </div>
         </div>
         <div>
-            <div class="font-bold text-slate-700 text-xs mb-2">Quick Health Topics</div>
+            <div class="font-bold text-slate-700 text-xs mb-2">${t('quickTopics')}</div>
             <div class="grid grid-cols-2 gap-2">
-                ${['🦟 Dengue Prevention','💊 OTC Medications','🏥 Nearest Clinic','💧 Dehydration Tips'].map(t=>`<button class="bg-white border border-slate-200 rounded-xl p-3 text-left text-[11px] font-medium text-slate-700 hover:border-indigo-400 hover:bg-indigo-50 transition-all">${t}</button>`).join('')}
+                ${HEALTH_TOPICS_META.map(tp => `
+                <button onclick="switchScreen('topic_${tp.id}')" class="topic-card bg-white border border-slate-200 rounded-xl p-3 text-left shadow-sm overflow-hidden relative">
+                    <div class="absolute inset-0 opacity-5 bg-gradient-to-br ${tp.gradFrom} ${tp.gradTo}"></div>
+                    <div class="relative">
+                        <div class="text-xl mb-1">${tp.emoji}</div>
+                        <div class="font-bold text-[11px] text-slate-800 leading-tight">${t('topic_' + tp.id + '_title')}</div>
+                        <div class="text-[9px] text-slate-500 mt-0.5">${t('topic_' + tp.id + '_sub')}</div>
+                        <div class="mt-2 flex items-center gap-1">
+                            <span class="text-[8px] font-black px-1.5 py-0.5 rounded-full ${tp.badgeCls}">${tp.badge}</span>
+                            <span class="text-[8px] text-slate-400">→ tap for details</span>
+                        </div>
+                    </div>
+                </button>`).join('')}
             </div>
         </div>
         <div class="bg-white border border-slate-200 rounded-2xl p-4">
             <div class="font-bold text-slate-700 text-xs mb-2 flex items-center gap-1">
                 <svg xmlns='http://www.w3.org/2000/svg' class='w-3.5 h-3.5 text-indigo-500' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'><path d='M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2'/><circle cx='9' cy='7' r='4'/><path d='M23 21v-2a4 4 0 0 0-3-3.87'/><path d='M16 3.13a4 4 0 0 1 0 7.75'/></svg>
-                Community Feed
+                ${t('communityFeed')}
             </div>
             <div class="space-y-2 text-[11px] text-slate-600">
                 <div class="flex gap-2"><span class="bg-blue-100 text-blue-700 font-bold px-1.5 py-0.5 rounded text-[9px]">MD</span><span>"Fever + joint pain = consider dengue. Visit a clinic if over 3 days."</span></div>
@@ -643,20 +669,259 @@ const SCREENS = {
     </div>`,
 };
 
+// ─── Language & Strings ──────────────────────────────────
+let currentLang = 'en';
+
+const STRINGS = {
+    en: {
+        greeting_sub: 'Good morning 👋',
+        greeting: 'How are you feeling today, Sophea?',
+        quickTopics: 'Quick Health Topics',
+        communityFeed: 'Community Feed',
+        nav_home: 'Home', nav_checker: 'AI Checker', nav_community: 'Community', nav_consult: 'Doctor Chat',
+        topic_dengue_title: 'Dengue Prevention', topic_dengue_sub: 'Mosquito-borne virus',
+        topic_otc_title: 'OTC Medications',     topic_otc_sub: 'Drug guide for Cambodia',
+        topic_clinic_title: 'Nearest Clinic',   topic_clinic_sub: 'Partner facilities',
+        topic_hydration_title: 'Dehydration Tips', topic_hydration_sub: 'Stay safe in the heat',
+        backHome: '← Back',
+        symptoms: 'Signs & Symptoms', prevention: 'Prevention / Info', action: 'Recommended Action',
+        urgency: 'Urgency', tryChecker: '🔬 Check these symptoms with AI',
+    },
+    ja: {
+        greeting_sub: 'おはようございます 👋',
+        greeting: '今日の体調はいかがですか、ソフェアさん？',
+        quickTopics: '健康トピックス',
+        communityFeed: 'コミュニティ',
+        nav_home: 'ホーム', nav_checker: 'AI診断', nav_community: 'コミュニティ', nav_consult: '医師相談',
+        topic_dengue_title: 'デング熱予防', topic_dengue_sub: '蚊媒介ウイルス感染症',
+        topic_otc_title: '市販薬ガイド',   topic_otc_sub: 'カンボジアで使える薬',
+        topic_clinic_title: '提携クリニック', topic_clinic_sub: '近くの医療施設',
+        topic_hydration_title: '脱水症状ケア', topic_hydration_sub: '熱帯気候での注意',
+        backHome: '← 戻る',
+        symptoms: '症状・サイン', prevention: '予防 / 情報', action: '推奨アクション',
+        urgency: '緊急度', tryChecker: '🔬 AIでこの症状を診断する',
+    }
+};
+
+function t(key) { return (STRINGS[currentLang] || STRINGS.en)[key] || key; }
+
+function toggleLang() {
+    currentLang = currentLang === 'en' ? 'ja' : 'en';
+    // Update in-app lang indicator
+    const enEl = document.getElementById('app-lang-en');
+    const jaEl = document.getElementById('app-lang-ja');
+    if (enEl && jaEl) {
+        enEl.classList.toggle('active', currentLang === 'en');
+        jaEl.classList.toggle('active', currentLang === 'ja');
+    }
+    // Update bottom nav labels
+    const navMap = { home: t('nav_home'), checker: t('nav_checker'), community: t('nav_community'), consult: t('nav_consult') };
+    NAV_ORDER.forEach(n => {
+        const btn = document.getElementById('nav-' + n);
+        if (btn) btn.querySelector('span').textContent = navMap[n];
+    });
+    // Re-render current screen
+    const screenName = state.currentScreen;
+    const container = document.getElementById('app-screen-container');
+    const old = container.querySelector('.app-screen');
+    const newEl = document.createElement('div');
+    newEl.innerHTML = getScreenHTML(screenName);
+    const inner = newEl.firstElementChild;
+    inner.classList.add('app-screen', 'screen-idle');
+    if (old) old.remove();
+    container.appendChild(inner);
+    lucide.createIcons();
+}
+
+// ─── Health Topic Data ────────────────────────────────────
+const HEALTH_TOPICS_META = [
+    { id: 'dengue',    emoji: '🦟', badge: 'HIGH RISK', badgeCls: 'bg-red-100 text-red-700',     gradFrom: 'from-red-400',    gradTo: 'to-orange-400' },
+    { id: 'otc',       emoji: '💊', badge: 'GUIDE',     badgeCls: 'bg-purple-100 text-purple-700', gradFrom: 'from-purple-400', gradTo: 'to-indigo-400' },
+    { id: 'clinic',    emoji: '🏥', badge: 'NEARBY',    badgeCls: 'bg-emerald-100 text-emerald-700', gradFrom: 'from-emerald-400', gradTo: 'to-teal-400' },
+    { id: 'hydration', emoji: '💧', badge: 'CARE',      badgeCls: 'bg-cyan-100 text-cyan-700',    gradFrom: 'from-cyan-400',   gradTo: 'to-blue-400' },
+];
+
+const HEALTH_TOPICS = {
+    dengue: {
+        gradient: 'from-red-500 to-orange-500',
+        light: 'bg-red-50 border-red-200',
+        urgencyColor: 'text-red-600 bg-red-50',
+        en: {
+            title: 'Dengue Fever Prevention', subtitle: 'Mosquito-borne viral infection',
+            overview: 'Dengue is endemic in Cambodia with seasonal spikes May–November. Early detection dramatically reduces complications.',
+            symptoms: ['High fever (38–40°C)', 'Severe headache & pain behind eyes', 'Joint & muscle pain', 'Skin rash (appears day 3–5)', 'Nausea / vomiting', 'Unusual fatigue'],
+            prevention: ['Use DEET mosquito repellent daily', 'Wear long sleeves at dawn and dusk', 'Sleep under bed nets', 'Remove standing water near your home', 'Keep windows screened'],
+            action: 'If fever lasts more than 3 days — visit a partner clinic immediately for a CBC blood test. Do not take aspirin or ibuprofen.',
+            urgency: '⚠ Seek care within 24h if fever persists 3+ days',
+            preset: 'High fever 39°C for 3 days, severe joint pain, rash on arms, fatigue. Mosquito bites noticed last week.',
+        },
+        ja: {
+            title: 'デング熱予防ガイド', subtitle: '蚊が媒介するウイルス感染症',
+            overview: 'カンボジアでは5〜11月に流行が増加します。早期発見により重症化リスクを大幅に低減できます。',
+            symptoms: ['高熱（38〜40度）', 'ひどい頭痛・目の奥の痛み', '関節・筋肉の激しい痛み', '皮膚の発疹（3〜5日目に出現）', '吐き気・嘔吐', '強い倦怠感'],
+            prevention: ['毎日DEET配合の虫除けスプレーを使用', '夜明け・夕暮れ時は長袖を着用', '蚊帳の下で就寝', '自宅周辺の水たまりを除去', '窓に網戸を設置'],
+            action: '3日以上発熱が続く場合は即座に提携クリニックへ。CBC血液検査を受けてください。アスピリン・イブプロフェンは服用禁止。',
+            urgency: '⚠ 3日以上の発熱は24時間以内に受診',
+            preset: '3日間39度の高熱が続き、関節痛と腕の発疹、倦怠感があります。先週蚊に刺されました。',
+        }
+    },
+    otc: {
+        gradient: 'from-purple-500 to-indigo-500',
+        light: 'bg-purple-50 border-purple-200',
+        urgencyColor: 'text-purple-600 bg-purple-50',
+        en: {
+            title: 'OTC Medication Guide', subtitle: 'Over-the-counter drugs in Cambodia',
+            overview: 'Cambodian pharmacies stock a wide range of medications. Knowing what to take — and what to avoid — is critical for safe self-care.',
+            symptoms: ['Paracetamol (acetaminophen) — safe for fever & pain', 'ORS / ORALITE — essential for dehydration', 'Loperamide — controls diarrhea', 'Cetirizine — for allergic reactions', 'Antacids (Gaviscon) — for stomach upset'],
+            prevention: ['❌ AVOID aspirin for fever — bleeding risk', '❌ AVOID ibuprofen with dengue symptoms', 'Always check expiry dates at the pharmacy', 'Keep ORS sachets stocked at home', 'Consult a pharmacist before combining drugs'],
+            action: 'For dengue: paracetamol ONLY for fever. Ibuprofen and aspirin increase internal bleeding risk during dengue.',
+            urgency: '⚠ See a doctor if symptoms worsen after 48 hours',
+            preset: 'I need advice on which over-the-counter medication to take safely for fever and body aches.',
+        },
+        ja: {
+            title: '市販薬ガイド', subtitle: 'カンボジアで入手できる薬',
+            overview: 'カンボジアの薬局では幅広い薬が販売されています。何を飲むべきか・避けるべきかを知ることが安全なセルフケアに重要です。',
+            symptoms: ['パラセタモール — 発熱・痛みに安全', '経口補水液（ORALITE）— 脱水に必須', 'ロペラミド — 下痢を制御', 'セチリジン — アレルギー反応に', '制酸剤（ガビスコン）— 胃の不調に'],
+            prevention: ['❌ 解熱にアスピリンは禁忌（出血リスク）', '❌ デング熱症状にイブプロフェンは禁忌', '薬局で有効期限を必ず確認', 'ORS補水液を常備する', '薬の組み合わせは薬剤師に相談'],
+            action: 'デング熱にはパラセタモールのみ使用。イブプロフェン・アスピリンはデング熱中の内出血リスクを高めます。',
+            urgency: '⚠ 48時間後に症状が悪化した場合は受診を',
+            preset: '発熱と体の痛みに対して、安全に使える市販薬を教えてください。',
+        }
+    },
+    clinic: {
+        gradient: 'from-emerald-500 to-teal-500',
+        light: 'bg-emerald-50 border-emerald-200',
+        urgencyColor: 'text-emerald-700 bg-emerald-50',
+        en: {
+            title: 'Partner Clinics — Phnom Penh', subtitle: 'Synapse-verified partner facilities',
+            overview: '4 partner clinics across Phnom Penh with English-speaking staff and Synapse app integration for fast booking and priority queue access.',
+            symptoms: ['🏥 Phnom Penh Medical Center — St. 310 · 0.8 km', '🏥 Royal Rattanak Hospital — Monivong Blvd · 2.1 km', '🏥 Naga Clinic — Russian Blvd · 1.4 km', '🏥 SOS International Clinic — St. 51 · 3.2 km'],
+            prevention: ['Average wait time: ~25 minutes', '24/7 open: Phnom Penh Medical Center', 'English-speaking staff: all 4 clinics', 'Dengue CBC blood test: $15–25 USD', '✅ Synapse referral = priority queue access'],
+            action: 'Tap "Doctor Chat" for a $3 online pre-consultation before your visit to confirm the right clinic and tests needed.',
+            urgency: '🚨 Emergency: +855 23 216 911',
+            preset: 'I need help finding the nearest clinic and understanding which tests I need for my symptoms.',
+        },
+        ja: {
+            title: '提携クリニック（プノンペン）', subtitle: 'Synapse認証の提携医療施設',
+            overview: 'プノンペン市内の4つの提携クリニック。英語対応スタッフとSynapseアプリ連携で迅速な予約と優先案内が利用可能。',
+            symptoms: ['🏥 プノンペンメディカルセンター — 310通り · 0.8km', '🏥 ロイヤルラッタナック病院 — モニボン通り · 2.1km', '🏥 ナガクリニック — ロシア通り · 1.4km', '🏥 SOSインターナショナルクリニック — 51通り · 3.2km'],
+            prevention: ['平均待ち時間: 約25分', '24時間対応: プノンペンメディカルセンター', '英語対応スタッフ: 全4施設', 'デング熱CBC検査: $15〜25', '✅ Synapse紹介状で優先案内'],
+            action: '受診前に「医師相談」タブから$3のオンライン事前相談で、最適なクリニックと検査内容を確認してください。',
+            urgency: '🚨 緊急連絡先: +855 23 216 911',
+            preset: '症状に合う最寄りのクリニックと、必要な検査について教えてほしいです。',
+        }
+    },
+    hydration: {
+        gradient: 'from-cyan-500 to-blue-500',
+        light: 'bg-cyan-50 border-cyan-200',
+        urgencyColor: 'text-cyan-700 bg-cyan-50',
+        en: {
+            title: 'Dehydration — Care Guide', subtitle: 'Critical in Cambodia\'s tropical climate',
+            overview: 'Dehydration is a leading complication of dengue, diarrhea, and heat exposure. It is easily prevented with the right knowledge.',
+            symptoms: ['Dry mouth and excessive thirst', 'Dark yellow or brown urine', 'Dizziness / lightheadedness', 'Rapid heartbeat', 'Reduced urine output', 'Fatigue & confusion (severe cases)'],
+            prevention: ['Drink 2.5–3 L of water daily in hot weather', 'Use ORS sachets (ORALITE) — available at all pharmacies', 'Coconut water replenishes electrolytes naturally', 'Avoid alcohol and caffeinated drinks during illness', 'Eat hydrating foods: watermelon, cucumber, oranges'],
+            action: 'Mix 1 ORS (ORALITE) sachet in 1 liter of clean water. Drink slowly over 4–6 hours. Repeat as needed.',
+            urgency: '⚠ If unable to keep fluids down — go to ER immediately',
+            preset: 'I have dehydration symptoms: dry mouth, dizziness, and dark urine after a fever.',
+        },
+        ja: {
+            title: '脱水症状のケアガイド', subtitle: '熱帯気候のカンボジアで特に重要',
+            overview: 'デング熱、下痢、熱中症の主要な合併症。適切な知識で予防・回復が可能です。',
+            symptoms: ['口の乾き・強い喉の渇き', '濃い黄色〜茶色の尿', 'めまい・立ちくらみ', '心拍数の増加', '尿量の減少', '重症: 疲労・意識の混濁'],
+            prevention: ['暑い日は1日2.5〜3L水分補給', '経口補水液（ORALITE）を活用 — 全薬局で入手可能', 'ヤシの水で電解質を自然に補給', '闘病中はアルコール・カフェインを避ける', 'スイカ・きゅうり・オレンジ等の水分多い食品を摂取'],
+            action: 'ORS（ORALITE）1袋を清潔な水1Lに溶かし、4〜6時間かけてゆっくり飲む。必要に応じて繰り返す。',
+            urgency: '⚠ 水分を保てない場合は即座に救急へ',
+            preset: '発熱後に脱水症状があります。口の乾き、めまい、濃い色の尿が出ています。',
+        }
+    }
+};
+
+function getTopicScreen(topicId) {
+    const tp = HEALTH_TOPICS[topicId];
+    if (!tp) return SCREENS.home();
+    const d = tp[currentLang] || tp.en;
+    const meta = HEALTH_TOPICS_META.find(m => m.id === topicId) || {};
+    return `
+    <div class="app-screen bg-slate-50 overflow-y-auto no-scrollbar flex flex-col">
+        <div class="bg-gradient-to-br ${tp.gradient} p-5 text-white">
+            <button onclick="switchScreen('home')" class="text-white/70 hover:text-white text-[11px] font-bold mb-3 flex items-center gap-1 transition-colors">
+                ← ${t('backHome')}
+            </button>
+            <div class="text-3xl mb-1">${meta.emoji || ''}</div>
+            <h2 class="font-extrabold text-base leading-tight">${d.title}</h2>
+            <p class="text-[11px] opacity-80 mt-0.5">${d.subtitle}</p>
+            <p class="text-[11px] mt-2 bg-white/15 rounded-xl p-2.5 leading-relaxed">${d.overview}</p>
+        </div>
+        <div class="p-4 space-y-3">
+            <div class="bg-white border border-slate-200 rounded-2xl p-4">
+                <div class="font-bold text-xs text-slate-700 mb-2 flex items-center gap-1.5">
+                    <span class="text-base">🩺</span>${t('symptoms')}
+                </div>
+                <ul class="space-y-1.5">
+                    ${d.symptoms.map(s => `<li class="text-[11px] text-slate-600 flex items-start gap-2"><span class="text-emerald-500 font-bold mt-0.5 shrink-0">✓</span>${s}</li>`).join('')}
+                </ul>
+            </div>
+            <div class="${tp.light} border rounded-2xl p-4">
+                <div class="font-bold text-xs text-slate-700 mb-2 flex items-center gap-1.5">
+                    <span class="text-base">🛡️</span>${t('prevention')}
+                </div>
+                <ul class="space-y-1.5">
+                    ${d.prevention.map(s => `<li class="text-[11px] text-slate-700 flex items-start gap-2"><span class="shrink-0 mt-0.5">•</span>${s}</li>`).join('')}
+                </ul>
+            </div>
+            <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4">
+                <div class="font-bold text-xs text-amber-800 mb-1 flex items-center gap-1.5">
+                    <span class="text-base">⚡</span>${t('action')}
+                </div>
+                <p class="text-[11px] text-amber-800 leading-relaxed">${d.action}</p>
+            </div>
+            <div class="${tp.urgencyColor} border rounded-xl px-3 py-2 text-[11px] font-bold">
+                ${d.urgency}
+            </div>
+            <button onclick="loadTopicToChecker('${topicId}')" class="topic-action-btn w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] py-3 rounded-xl flex items-center justify-center gap-2 shadow-md">
+                ${t('tryChecker')}
+            </button>
+        </div>
+    </div>`;
+}
+
+function loadTopicToChecker(topicId) {
+    const tp = HEALTH_TOPICS[topicId];
+    if (!tp) return;
+    const d = tp[currentLang] || tp.en;
+    // Store preset into checker state so it pre-fills
+    state.checkerPreset = d.preset;
+    state.checkerStep = 0;
+    switchScreen('checker');
+    // After render, fill the textarea
+    setTimeout(() => {
+        const ta = document.getElementById('symptom-input');
+        if (ta) { ta.value = d.preset; }
+    }, 500);
+}
+
 // ─── Screen switching with slide transitions ──────────────
+function getScreenHTML(name) {
+    if (name.startsWith('topic_')) return getTopicScreen(name.replace('topic_', ''));
+    return SCREENS[name] ? SCREENS[name]() : SCREENS.home();
+}
+
 function switchScreen(name, fromTour = false) {
-    const dir = NAV_ORDER.indexOf(name) >= NAV_ORDER.indexOf(state.currentScreen) ? 'forward' : 'backward';
+    const baseNameOld = state.currentScreen.startsWith('topic_') ? 'home' : state.currentScreen;
+    const baseNameNew = name.startsWith('topic_') ? 'home' : name;
+    const dir = NAV_ORDER.indexOf(baseNameNew) >= NAV_ORDER.indexOf(baseNameOld) ? 'forward' : 'backward';
     const container = document.getElementById('app-screen-container');
     const oldScreen = container.querySelector('.app-screen');
 
     state.prevScreen = state.currentScreen;
     state.currentScreen = name;
 
-    // Update nav
+    // Update nav — highlight the base nav item
+    const navActive = NAV_ORDER.includes(name) ? name : 'home';
     NAV_ORDER.forEach(n => {
         const btn = document.getElementById('nav-' + n);
         if (!btn) return;
-        if (n === name) {
+        if (n === navActive) {
             btn.className = 'flex flex-col items-center space-y-1 text-indigo-900 transition-colors';
             btn.querySelector('span').className = 'text-[10px] font-bold';
         } else {
@@ -667,7 +932,7 @@ function switchScreen(name, fromTour = false) {
 
     // Build new screen element
     const newEl = document.createElement('div');
-    newEl.innerHTML = SCREENS[name]();
+    newEl.innerHTML = getScreenHTML(name);
     const inner = newEl.firstElementChild;
     inner.classList.add('app-screen');
     inner.classList.add(dir === 'forward' ? 'screen-enter-from-right' : 'screen-enter-from-left');
@@ -694,7 +959,8 @@ function switchScreen(name, fromTour = false) {
 
     logEntry(name, fromTour);
     updateDataStep(name);
-    if (name === 'checker') state.checkerStep = 0;
+    if (name === 'checker' && !state.checkerPreset) state.checkerStep = 0;
+    if (name === 'checker' && state.checkerPreset) { state.checkerStep = 0; state.checkerPreset = null; }
 }
 
 function logEntry(screen, fromTour) {
@@ -705,7 +971,12 @@ function logEntry(screen, fromTour) {
         community: `[TRACK] Screen → COMMUNITY_QA | engagement: social_health_query`,
         consult: `[TRACK] Screen → DOCTOR_CONSULT | intent: paid_consultation`,
     };
-    addLog(`[${ts}] ${msgs[screen]}`, fromTour ? 'text-slate-400' : 'text-cyan-300');
+    let msg = msgs[screen];
+    if (!msg && screen.startsWith('topic_')) {
+        const tid = screen.replace('topic_', '');
+        msg = `[TRACK] Screen → HEALTH_TOPIC | topic: ${tid.toUpperCase()} | content_engagement: true`;
+    }
+    if (msg) addLog(`[${ts}] ${msg}`, fromTour ? 'text-slate-400' : 'text-cyan-300');
 }
 
 function addLog(msg, cls='text-cyan-300') {
@@ -758,7 +1029,8 @@ function highlightDataStep(idx) {
 
 function updateDataStep(screen) {
     const map = { home: 0, checker: 1, community: 2, consult: 2 };
-    const step = map[screen] !== undefined ? map[screen] : state.currentDataStep;
+    const key = screen.startsWith('topic_') ? 'home' : screen;
+    const step = map[key] !== undefined ? map[key] : state.currentDataStep;
     if (step > state.currentDataStep) state.currentDataStep = step;
     highlightDataStep(state.currentDataStep);
 }
