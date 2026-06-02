@@ -1,0 +1,1083 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Synapse – Interactive UI Demo & Investor Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #0b1329; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* ── Screen slide transitions ── */
+        #app-screen-container { position: relative; overflow: hidden; }
+        .app-screen { position: absolute; inset: 0; will-change: transform, opacity; }
+        .screen-idle    { transform: translateX(0);     opacity: 1; transition: none; }
+        .screen-enter-from-right { transform: translateX(100%); opacity: 0; }
+        .screen-enter-from-left  { transform: translateX(-100%); opacity: 0; }
+        .screen-exit-to-left  { transform: translateX(-100%); opacity: 0; transition: transform 0.35s cubic-bezier(.4,0,.2,1), opacity 0.35s; }
+        .screen-exit-to-right { transform: translateX(100%);  opacity: 0; transition: transform 0.35s cubic-bezier(.4,0,.2,1), opacity 0.35s; }
+        .screen-entering { transform: translateX(0); opacity: 1; transition: transform 0.35s cubic-bezier(.4,0,.2,1), opacity 0.35s; }
+
+        /* ── Typing indicator ── */
+        .typing-indicator { display: inline-flex; align-items: center; gap: 4px; padding: 8px 12px; background: #e0e7ff; border-radius: 12px; margin: 4px 0; }
+        .typing-dot { width: 7px; height: 7px; background: #6366f1; border-radius: 50%; animation: typingBounce 1.2s infinite; }
+        .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+        .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+        @keyframes typingBounce { 0%,60%,100% { transform: translateY(0); } 30% { transform: translateY(-6px); } }
+
+        /* ── KPI counter ── */
+        .kpi-number { transition: color 0.3s; }
+
+        /* ── Revenue slider ── */
+        input[type=range] { -webkit-appearance: none; width: 100%; height: 6px; border-radius: 3px; background: #1e293b; outline: none; }
+        input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #06b6d4; cursor: pointer; box-shadow: 0 0 8px rgba(6,182,212,.6); }
+
+        /* ── Data flow diagram ── */
+        .flow-step { transition: all 0.4s; }
+        .flow-step.active { border-color: #06b6d4 !important; box-shadow: 0 0 14px rgba(6,182,212,.5); }
+        .flow-step.active .flow-num { background: #06b6d4; color: #fff; }
+        .flow-arrow { color: #334155; font-size: 18px; line-height: 1; }
+
+        /* ── Tour overlay ── */
+        #tour-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.72); z-index: 9000; pointer-events: none; }
+        #tour-spotlight { position: fixed; border: 3px solid #06b6d4; border-radius: 16px; box-shadow: 0 0 0 2000px rgba(0,0,0,.72), 0 0 30px rgba(6,182,212,.7); z-index: 9001; transition: all 0.5s cubic-bezier(.4,0,.2,1); pointer-events: none; }
+        #tour-card { position: fixed; z-index: 9002; background: #1e293b; border: 1px solid #06b6d4; border-radius: 16px; padding: 20px; max-width: 320px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+        .tour-step-dot { width: 8px; height: 8px; border-radius: 50%; background: #334155; }
+        .tour-step-dot.active { background: #06b6d4; }
+
+        /* ── Investor note popover ── */
+        .info-btn { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; border: 1px solid #475569; color: #94a3b8; font-size: 11px; font-weight: 700; cursor: pointer; transition: all .2s; flex-shrink: 0; }
+        .info-btn:hover { border-color: #06b6d4; color: #06b6d4; }
+        .info-popover { position: absolute; z-index: 200; background: #0f172a; border: 1px solid #0e7490; border-radius: 12px; padding: 14px; font-size: 12px; color: #cbd5e1; line-height: 1.6; box-shadow: 0 10px 40px rgba(0,0,0,.6); width: 280px; pointer-events: auto; }
+        .info-popover::before { content: ''; position: absolute; top: -7px; left: 16px; width: 12px; height: 12px; background: #0f172a; border-left: 1px solid #0e7490; border-top: 1px solid #0e7490; transform: rotate(45deg); }
+        .popover-wrap { position: relative; display: inline-flex; }
+
+        /* ── Notification panel ── */
+        #app-notification { transform: translateY(-200px); }
+        #app-notification.show { transform: translateY(0); }
+        #app-notification { transition: transform 0.5s cubic-bezier(.4,0,.2,1); }
+
+        /* ── General ── */
+        .transition-all-300 { transition: all 0.3s cubic-bezier(0.4,0,0.2,1); }
+        .gradient-border { background: linear-gradient(#1e293b, #1e293b) padding-box, linear-gradient(135deg, #06b6d4, #6366f1) border-box; border: 2px solid transparent; }
+    </style>
+</head>
+<body class="text-slate-100 min-h-screen flex flex-col overflow-x-hidden">
+
+<!-- ══════════════════════ HEADER ══════════════════════ -->
+<header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur-md px-6 py-4 flex flex-wrap items-center justify-between sticky top-0 z-50 gap-3">
+    <div class="flex items-center space-x-3">
+        <div class="bg-gradient-to-tr from-cyan-500 to-indigo-600 p-2.5 rounded-xl shadow-lg shadow-indigo-500/20">
+            <i data-lucide="activity" class="h-6 w-6 text-white animate-pulse"></i>
+        </div>
+        <div>
+            <div class="flex items-center space-x-2">
+                <span class="font-extrabold text-xl tracking-wider text-white">SYNAPSE</span>
+                <span class="bg-indigo-500/20 text-indigo-400 text-[10px] uppercase font-bold tracking-widest px-2 py-0.5 rounded-full border border-indigo-500/30">Phase 1 Sandbox</span>
+            </div>
+            <p class="text-[11px] text-slate-400">Cambodia Digital Health Validation Platform</p>
+        </div>
+    </div>
+    <div class="hidden lg:flex items-center space-x-4">
+        <div class="flex items-center space-x-2 bg-slate-800/50 px-3 py-1.5 rounded-lg border border-slate-700/50">
+            <span class="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-ping"></span>
+            <span class="text-xs text-slate-300">Data Collection System Active (Regulatory Sandbox)</span>
+        </div>
+        <div class="text-right">
+            <span class="text-[10px] text-slate-400 block uppercase font-semibold">Target Active Users</span>
+            <span class="text-sm font-bold text-cyan-400">200–500 (Validation Phase)</span>
+        </div>
+    </div>
+    <div class="flex items-center gap-3">
+        <button id="btn-tour" onclick="startTour()" class="flex items-center space-x-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-4 py-2 rounded-xl transition-all shadow-lg shadow-indigo-500/20">
+            <i data-lucide="play-circle" class="w-4 h-4"></i>
+            <span>▶ Investor Demo Tour</span>
+        </button>
+        <button onclick="toggleFullscreen()" class="flex items-center space-x-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold px-4 py-2 rounded-xl transition-all border border-slate-700">
+            <i data-lucide="maximize-2" class="w-4 h-4"></i>
+            <span>⛶ Fullscreen</span>
+        </button>
+    </div>
+</header>
+
+<!-- ══════════════════════ MAIN ══════════════════════ -->
+<main class="flex-grow p-4 lg:p-8 grid grid-cols-1 xl:grid-cols-12 gap-8 max-w-[1600px] w-full mx-auto">
+
+    <!-- ───── LEFT: Mobile Simulator ───── -->
+    <section class="xl:col-span-5 flex flex-col items-center" id="section-simulator">
+        <div class="w-full max-w-[400px] mb-4 bg-slate-900/60 p-4 rounded-xl border border-slate-800 text-sm">
+            <h3 class="font-bold text-slate-200 mb-1 flex items-center gap-1">
+                <i data-lucide="smartphone" class="w-4 h-4 text-cyan-400"></i>
+                Mobile App Simulator
+            </h3>
+            <p class="text-xs text-slate-400">
+                UI demo targeting Phnom Penh middle-class users. Tap the screens below to experience the full flow: AI Diagnosis → Expert Community → Doctor Consultation → Behavioral Data Submission.
+            </p>
+        </div>
+
+        <!-- Phone frame -->
+        <div class="relative w-full max-w-[400px] h-[800px] bg-slate-950 rounded-[55px] p-3.5 shadow-[0_0_50px_rgba(0,0,0,0.8)] border-4 border-slate-800" id="phone-frame">
+            <!-- Notch -->
+            <div class="absolute top-0 left-1/2 -translate-x-1/2 h-6 w-36 bg-slate-950 rounded-b-2xl z-40 flex items-center justify-center">
+                <div class="w-12 h-1 bg-slate-800 rounded-full mb-1"></div>
+            </div>
+
+            <div class="w-full h-full bg-slate-50 rounded-[42px] overflow-hidden flex flex-col text-slate-800 relative select-none">
+                <!-- Status bar -->
+                <div class="bg-indigo-900 text-slate-200 px-6 pt-6 pb-2 flex justify-between items-center text-xs font-semibold shrink-0">
+                    <span>9:41</span>
+                    <div class="flex items-center space-x-1.5">
+                        <i data-lucide="wifi" class="w-3.5 h-3.5"></i>
+                        <i data-lucide="battery" class="w-4 h-4"></i>
+                        <span class="text-[9px] bg-red-500 px-1 rounded font-bold text-white uppercase tracking-wider">SANDBOX</span>
+                    </div>
+                </div>
+                <!-- App bar -->
+                <div class="bg-indigo-900 text-white px-5 py-3 flex justify-between items-center shadow-md shrink-0">
+                    <div class="flex items-center space-x-2">
+                        <div class="bg-cyan-500 p-1.5 rounded-lg"><i data-lucide="activity" class="w-4 h-4 text-white"></i></div>
+                        <span class="font-black tracking-wider text-base">Synapse</span>
+                    </div>
+                    <div class="flex items-center space-x-1 text-[10px] bg-indigo-950/60 px-2 py-1 rounded-full border border-indigo-700/50">
+                        <span class="text-cyan-300 font-bold">EN</span><span class="text-slate-500">|</span><span>KH</span>
+                    </div>
+                </div>
+
+                <!-- Screen container -->
+                <div id="app-screen-container" class="flex-grow overflow-hidden bg-slate-50 pb-20 relative"></div>
+
+                <!-- Bottom nav -->
+                <nav class="absolute bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200 py-2.5 px-4 flex justify-around items-center z-30 shadow-[0_-5px_15px_rgba(0,0,0,0.03)] rounded-b-[40px]">
+                    <button onclick="switchScreen('home')" id="nav-home" class="flex flex-col items-center space-y-1 text-indigo-900 transition-colors">
+                        <i data-lucide="home" class="w-5 h-5"></i>
+                        <span class="text-[10px] font-bold">Home</span>
+                    </button>
+                    <button onclick="switchScreen('checker')" id="nav-checker" class="flex flex-col items-center space-y-1 text-slate-400 transition-colors">
+                        <i data-lucide="sparkles" class="w-5 h-5"></i>
+                        <span class="text-[10px] font-medium">AI Checker</span>
+                    </button>
+                    <button onclick="switchScreen('community')" id="nav-community" class="flex flex-col items-center space-y-1 text-slate-400 transition-colors">
+                        <i data-lucide="users" class="w-5 h-5"></i>
+                        <span class="text-[10px] font-medium">Community</span>
+                    </button>
+                    <button onclick="switchScreen('consult')" id="nav-consult" class="flex flex-col items-center space-y-1 text-slate-400 transition-colors">
+                        <i data-lucide="user-check" class="w-5 h-5"></i>
+                        <span class="text-[10px] font-medium">Doctor Chat</span>
+                    </button>
+                </nav>
+
+                <!-- Follow-up notification -->
+                <div id="app-notification" class="absolute top-16 left-4 right-4 bg-indigo-950 text-white p-4 rounded-2xl shadow-xl border border-indigo-500/30 z-50 flex flex-col space-y-3">
+                    <div class="flex items-start space-x-3">
+                        <div class="bg-cyan-500 p-2 rounded-xl text-white shrink-0 mt-0.5">
+                            <i data-lucide="bell" class="w-5 h-5"></i>
+                        </div>
+                        <div class="flex-grow">
+                            <h4 class="font-bold text-xs text-cyan-300 flex items-center flex-wrap gap-1">
+                                [3-Day Follow-Up Survey]
+                                <span class="bg-red-500 text-white text-[8px] font-black px-1.5 py-0.5 rounded-full animate-pulse">KEY DATA</span>
+                            </h4>
+                            <p class="text-[11px] text-slate-200 mt-1 leading-relaxed">3 days ago the AI flagged "Suspected Dengue Fever." How are you feeling? What action did you take?</p>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 text-[11px] pt-1">
+                        <button onclick="handleFollowUpResponse('visited_clinic')" class="bg-cyan-600 hover:bg-cyan-500 text-white font-bold py-2 px-3 rounded-lg text-center transition-all">Visited partner clinic</button>
+                        <button onclick="handleFollowUpResponse('took_medicine')" class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-2 px-3 rounded-lg text-center transition-all">Used OTC medicine</button>
+                        <button onclick="handleFollowUpResponse('no_action')" class="col-span-2 bg-slate-900 hover:bg-slate-800 text-slate-400 py-1.5 rounded-lg text-center transition-all text-[10px]">No action / Already recovered</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ───── RIGHT: Investor Dashboard ───── -->
+    <section class="xl:col-span-7 flex flex-col space-y-6">
+
+        <!-- Why Cambodia -->
+        <div id="section-why-cambodia" class="bg-gradient-to-r from-slate-900 to-indigo-950 p-6 rounded-3xl border border-indigo-900/40 relative overflow-hidden">
+            <div class="absolute top-0 right-0 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl"></div>
+            <div class="absolute bottom-0 left-1/3 w-48 h-48 bg-cyan-500/10 rounded-full blur-2xl"></div>
+
+            <h2 class="text-xl font-bold text-white flex items-center mb-1 gap-2 relative">
+                <i data-lucide="shield-check" class="text-cyan-400 w-5 h-5 shrink-0"></i>
+                Why Cambodia? — The Core Regulatory Advantage
+                <span class="popover-wrap ml-1">
+                    <button class="info-btn" onclick="togglePopover('pop-cambodia')">ⓘ</button>
+                    <div id="pop-cambodia" class="info-popover hidden" style="top:24px;left:0">
+                        <strong class="text-cyan-300 block mb-1">Why Cambodia's regulatory flexibility matters</strong>
+                        Cambodia currently lacks the stringent equivalents of GDPR, HIPAA, or Japan's Act on Protection of Personal Information. Operating under the Ministry of Health's "Digital Health Regulatory Sandbox" framework, Synapse can legally:
+                        <ul class="list-disc ml-4 mt-2 space-y-1 text-slate-300">
+                            <li>Display AI-generated disease name suggestions</li>
+                            <li>Link diagnosis events to clinic-visit behavior over days</li>
+                            <li>Collect longitudinal behavioral health data at scale</li>
+                        </ul>
+                        <p class="mt-2 text-slate-400">This 3–5 year window of regulatory advantage is the foundation of the data moat.</p>
+                    </div>
+                </span>
+            </h2>
+            <p class="text-slate-300 text-sm leading-relaxed mb-4 relative">
+                In Japan, the US, and the EU, strict data protection laws (GDPR, HIPAA) and medical practice acts make it extremely difficult for AI to suggest disease names or track user behavior linked to diagnoses. Cambodia's regulatory sandbox lets us legally accumulate <strong class="text-cyan-300">"AI-advice-driven behavioral change data"</strong> at a speed impossible in developed markets — building an irreplaceable data moat for a future medical big data business.
+            </p>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 relative">
+                <div class="bg-slate-950/60 p-3.5 rounded-xl border border-slate-800">
+                    <div class="flex items-center space-x-2 text-indigo-400 mb-1">
+                        <span class="text-xs font-bold bg-indigo-950 px-2 py-0.5 rounded border border-indigo-800">Level 1</span>
+                        <span class="text-xs font-bold text-slate-200">AI Symptom Checker</span>
+                    </div>
+                    <p class="text-[11px] text-slate-400">24/7 availability, instant disease candidates and recommended actions. Free of charge.</p>
+                </div>
+                <div class="bg-slate-950/60 p-3.5 rounded-xl border border-slate-800">
+                    <div class="flex items-center space-x-2 text-cyan-400 mb-1">
+                        <span class="text-xs font-bold bg-cyan-950 px-2 py-0.5 rounded border border-cyan-800">Level 2</span>
+                        <span class="text-xs font-bold text-slate-200">Community Q&A</span>
+                    </div>
+                    <p class="text-[11px] text-slate-400">Verified expert badges (Doctor, Nurse, Pharmacist, Traditional Healer) answer questions.</p>
+                </div>
+                <div class="bg-slate-950/60 p-3.5 rounded-xl border border-slate-800">
+                    <div class="flex items-center space-x-2 text-emerald-400 mb-1">
+                        <span class="text-xs font-bold bg-emerald-950 px-2 py-0.5 rounded border border-emerald-800">Level 3</span>
+                        <span class="text-xs font-bold text-slate-200">Paid Doctor Consult</span>
+                    </div>
+                    <p class="text-[11px] text-slate-400">Affordable chat consultation at $3–5. Less than 1/3 the cost of a private clinic visit.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Data Collection Loop -->
+        <div id="section-dataloop" class="bg-slate-900/60 p-5 rounded-3xl border border-slate-800">
+            <h3 class="font-bold text-white text-sm mb-3 flex items-center gap-2">
+                <i data-lucide="refresh-cw" class="text-cyan-400 w-4 h-4"></i>
+                Data Collection Loop
+                <span class="popover-wrap ml-1">
+                    <button class="info-btn" onclick="togglePopover('pop-datamoat')">ⓘ</button>
+                    <div id="pop-datamoat" class="info-popover hidden" style="top:24px;left:0">
+                        <strong class="text-cyan-300 block mb-1">The Data Moat Explanation</strong>
+                        <p>Each completed loop (symptom → AI → consult → follow-up → behavior logged) creates a labeled causal record linking <em>health information consumption</em> to <em>real-world health decisions</em>.</p>
+                        <p class="mt-2">This is the exact data international pharmaceutical companies, NGOs, and insurers pay premium prices for — because it cannot be collected retroactively and cannot be replicated in regulated markets.</p>
+                        <p class="mt-2 text-emerald-400 font-semibold">Every active user strengthens the moat.</p>
+                    </div>
+                </span>
+            </h3>
+            <div id="data-flow-diagram" class="flex items-center gap-1 overflow-x-auto pb-2 flex-nowrap">
+                <!-- Steps injected by JS -->
+            </div>
+            <p class="text-[11px] text-slate-500 mt-2">Active step highlights as you interact with the app simulator →</p>
+        </div>
+
+        <!-- Live Log -->
+        <div id="section-log" class="bg-slate-900/60 p-6 rounded-3xl border border-slate-800">
+            <div class="flex items-center justify-between mb-4">
+                <div>
+                    <h3 class="font-bold text-white flex items-center text-base gap-2">
+                        <i data-lucide="database" class="text-cyan-400 w-5 h-5"></i>
+                        Real-Time Behavioral Log (Full Tracking)
+                    </h3>
+                    <p class="text-xs text-slate-400">Every action in the simulator generates an anonymized data log entry below.</p>
+                </div>
+                <span class="text-[10px] bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 px-2 py-1 rounded-md font-bold flex items-center gap-1">
+                    <span class="h-2 w-2 rounded-full bg-cyan-400 animate-pulse"></span>LIVE
+                </span>
+            </div>
+            <div class="bg-slate-950 rounded-2xl p-4 h-48 overflow-y-auto font-mono text-xs text-cyan-300 flex flex-col space-y-2 border border-slate-800" id="log-console">
+                <div class="text-slate-500">[09:41:02] [SYSTEM] Synapse behavioral tracking sandbox initialized...</div>
+                <div class="text-slate-500">[09:41:03] [AUTH] Anonymous user session created: ID_syn_usr_9f4k2</div>
+                <div class="text-emerald-400">[09:41:03] [TRACK] Active session started from Phnom Penh (WiFi)</div>
+            </div>
+            <div class="mt-3 text-[11px] text-slate-400 flex items-start space-x-1">
+                <i data-lucide="info" class="w-4 h-4 text-cyan-400 shrink-0 mt-0.5"></i>
+                <span>This causal chain — "consultation → decision → actual behavior days later (clinic visit or inaction)" — is a closed-loop dataset nearly impossible to collect in developed nations, making it a high-value asset for NGOs, pharmaceutical companies, and private insurers.</span>
+            </div>
+        </div>
+
+        <!-- KPI + Roadmap row -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+
+            <!-- KPI Progress -->
+            <div id="section-kpi" class="bg-slate-900/60 p-6 rounded-3xl border border-slate-800 flex flex-col justify-between">
+                <div>
+                    <h4 class="font-bold text-slate-200 text-sm mb-4 flex items-center gap-2">
+                        <i data-lucide="bar-chart-3" class="text-indigo-400 w-4 h-4"></i>
+                        Phase 1 KGI/KPI Progress (Live Simulation)
+                    </h4>
+                    <div class="space-y-4">
+                        <div>
+                            <div class="flex justify-between text-xs text-slate-400 mb-1">
+                                <span>Validated Active Users</span>
+                                <span class="font-bold text-white"><span class="kpi-number" id="kpi-users">0</span> / 500</span>
+                            </div>
+                            <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
+                                <div class="bg-cyan-500 h-full rounded-full transition-all duration-700" id="bar-users" style="width:0%"></div>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs text-slate-400 mb-1">
+                                <span>Partner Clinics Onboarded</span>
+                                <span class="font-bold text-white"><span class="kpi-number" id="kpi-clinics">0</span> / 5</span>
+                            </div>
+                            <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
+                                <div class="bg-indigo-500 h-full rounded-full transition-all duration-700" id="bar-clinics" style="width:0%"></div>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs text-slate-400 mb-1">
+                                <span>3/7-Day Follow-Up Response Rate
+                                    <span class="popover-wrap ml-1">
+                                        <button class="info-btn" onclick="togglePopover('pop-followup')">ⓘ</button>
+                                        <div id="pop-followup" class="info-popover hidden" style="top:24px;left:0;width:260px">
+                                            <strong class="text-cyan-300 block mb-1">Why the 3-day follow-up data is uniquely valuable</strong>
+                                            <p>Standard patient surveys achieve 10–20% response rates. Synapse's middle-class Cambodian users — who actively sought health information — respond at <strong class="text-white">74%</strong> because the follow-up feels personally relevant.</p>
+                                            <p class="mt-2">This produces high-quality labeled outcome data: we know <em>what the AI said</em>, <em>what the user decided</em>, and <em>what actually happened</em>. That three-point causal chain is extraordinarily rare in healthcare datasets.</p>
+                                        </div>
+                                    </span>
+                                </span>
+                            </div>
+                            <span class="font-bold text-white"><span class="kpi-number" id="kpi-followup">0</span>% <span class="text-emerald-400 text-[10px]">(High Engagement)</span></span>
+                            <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden mt-1">
+                                <div class="bg-emerald-500 h-full rounded-full transition-all duration-700" id="bar-followup" style="width:0%"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="mt-4 pt-4 border-t border-slate-800 text-xs text-slate-400">
+                    <span class="text-slate-300 font-bold block mb-1">Why does follow-up response rate matter?</span>
+                    Middle-class users show significantly higher engagement because they genuinely care about their health decisions — far higher than typical survey benchmarks.
+                </div>
+            </div>
+
+            <!-- Roadmap -->
+            <div class="bg-slate-900/60 p-6 rounded-3xl border border-slate-800">
+                <h4 class="font-bold text-slate-200 text-sm mb-3 flex items-center gap-2">
+                    <i data-lucide="milestone" class="text-emerald-400 w-4 h-4"></i>
+                    Path to Medical Staffing: The Original Vision Rebuilt
+                </h4>
+                <p class="text-xs text-slate-400 mb-4 leading-relaxed">The original "Southeast Asia medical staffing" dream is being rebuilt on a solid data foundation.</p>
+                <div class="space-y-3 relative before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-800">
+                    <div class="flex items-start space-x-3 text-xs">
+                        <div class="h-5 w-5 rounded-full bg-cyan-950 border border-cyan-800 flex items-center justify-center font-bold text-[10px] text-cyan-400 shrink-0 z-10">1</div>
+                        <div><span class="font-bold text-slate-200 block">Phase 1: Proof of Concept (Now)</span><span class="text-[11px] text-slate-400">Collect causal data on "AI information → clinic visit behavior" in Cambodia. Build physician network (currently 6 doctors).</span></div>
+                    </div>
+                    <div class="flex items-start space-x-3 text-xs">
+                        <div class="h-5 w-5 rounded-full bg-indigo-950 border border-indigo-800 flex items-center justify-center font-bold text-[10px] text-indigo-400 shrink-0 z-10">2</div>
+                        <div><span class="font-bold text-slate-200 block">Phase 2: B2B Monetization via Validated Data (1–3 yrs)</span><span class="text-[11px] text-slate-400">Referral fees from partner clinics, insurance company outreach, premium plans for expats and corporate wellness.</span></div>
+                    </div>
+                    <div class="flex items-start space-x-3 text-xs">
+                        <div class="h-5 w-5 rounded-full bg-emerald-950 border border-emerald-800 flex items-center justify-center font-bold text-[10px] text-emerald-400 shrink-0 z-10">3</div>
+                        <div><span class="font-bold text-emerald-300 block">Phase 3: Medical Staffing Reborn (3+ yrs)</span><span class="text-[11px] text-emerald-400/90 font-medium">Community-verified database of trusted local physicians becomes the credibility engine — enabling a real medical talent matching business.</span></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Revenue Projection Slider -->
+        <div id="section-revenue" class="bg-slate-900/60 p-6 rounded-3xl border border-slate-800">
+            <h4 class="font-bold text-slate-200 text-sm mb-4 flex items-center gap-2">
+                <i data-lucide="trending-up" class="text-emerald-400 w-4 h-4"></i>
+                Revenue Projection Model — Drag to Explore
+                <span class="text-[10px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded-full font-bold ml-auto">Interactive</span>
+            </h4>
+            <div class="mb-4">
+                <div class="flex justify-between text-xs text-slate-400 mb-2">
+                    <span>Active Users</span>
+                    <span class="font-bold text-cyan-400 text-sm" id="slider-users-display">1,000</span>
+                </div>
+                <input type="range" id="revenue-slider" min="200" max="50000" value="1000" step="100" oninput="updateRevenue(this.value)">
+                <div class="flex justify-between text-[10px] text-slate-600 mt-1"><span>200</span><span>50,000</span></div>
+            </div>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                <div class="bg-slate-950 rounded-xl p-3 border border-slate-800 text-center">
+                    <div class="text-[10px] text-slate-500 mb-1">AI Checker (Free)</div>
+                    <div class="text-lg font-extrabold text-slate-400">$0</div>
+                    <div class="text-[9px] text-slate-600 mt-0.5">Brand / Acquisition</div>
+                </div>
+                <div class="bg-slate-950 rounded-xl p-3 border border-slate-800 text-center">
+                    <div class="text-[10px] text-slate-500 mb-1">Doctor Consults MRR</div>
+                    <div class="text-lg font-extrabold text-cyan-400" id="rev-consult">$450</div>
+                    <div class="text-[9px] text-slate-600 mt-0.5">users × 15% × $3</div>
+                </div>
+                <div class="bg-slate-950 rounded-xl p-3 border border-slate-800 text-center">
+                    <div class="text-[10px] text-slate-500 mb-1">B2B Data License MRR</div>
+                    <div class="text-lg font-extrabold text-indigo-400" id="rev-b2b">$500</div>
+                    <div class="text-[9px] text-slate-600 mt-0.5">users × $0.50/mo est.</div>
+                </div>
+                <div class="bg-gradient-to-br from-emerald-900/60 to-cyan-900/30 rounded-xl p-3 border border-emerald-700/30 text-center">
+                    <div class="text-[10px] text-emerald-400 mb-1">Total MRR</div>
+                    <div class="text-lg font-extrabold text-white" id="rev-total">$950</div>
+                    <div class="text-[9px] text-emerald-600 mt-0.5">ARR: <span id="rev-arr">$11,400</span></div>
+                </div>
+            </div>
+            <p class="text-[10px] text-slate-600 mt-3">* Projections are illustrative estimates for investor discussion. Conversion rate 15% based on Phase 1 pilot data.</p>
+        </div>
+
+    </section>
+</main>
+
+<footer class="mt-auto border-t border-slate-800 py-6 text-center text-xs text-slate-500 bg-slate-950/40">
+    <p>&copy; 2026 Synapse Healthcare Project. All Rights Reserved. &nbsp;|&nbsp; Investor Demo Build</p>
+</footer>
+
+<!-- ══════════════════════ TOUR OVERLAY ══════════════════════ -->
+<div id="tour-backdrop" class="hidden"></div>
+<div id="tour-spotlight" class="hidden"></div>
+<div id="tour-card" class="hidden">
+    <div class="flex items-center justify-between mb-3">
+        <span class="text-[10px] font-bold uppercase tracking-widest text-cyan-400">Investor Demo Tour</span>
+        <button onclick="endTour()" class="text-slate-500 hover:text-slate-200 text-xs">✕ Skip</button>
+    </div>
+    <div id="tour-step-dots" class="flex gap-1.5 mb-3"></div>
+    <h3 id="tour-title" class="text-white font-bold text-sm mb-2"></h3>
+    <p id="tour-desc" class="text-slate-400 text-xs leading-relaxed mb-4"></p>
+    <div class="flex gap-2">
+        <button onclick="prevTourStep()" id="btn-tour-prev" class="flex-1 bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold py-2 rounded-lg transition-all">← Back</button>
+        <button onclick="nextTourStep()" id="btn-tour-next" class="flex-1 bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold py-2 rounded-lg transition-all">Next →</button>
+    </div>
+</div>
+
+<!-- ══════════════════════ JAVASCRIPT ══════════════════════ -->
+<script>
+// ─── State ───────────────────────────────────────────────
+const state = {
+    currentScreen: 'home',
+    prevScreen: null,
+    checkerStep: 0,     // 0=input, 1=result
+    chatMessages: [],
+    currentDataStep: 0, // 0–4 for flow diagram
+    tourActive: false,
+    tourStep: 0,
+    openPopovers: new Set(),
+};
+
+const NAV_ORDER = ['home','checker','community','consult'];
+
+// ─── Screen HTML generators ──────────────────────────────
+const SCREENS = {
+    home: () => `
+    <div class="app-screen bg-slate-50 overflow-y-auto no-scrollbar p-5 space-y-4">
+        <div class="bg-gradient-to-br from-indigo-600 to-cyan-600 rounded-2xl p-5 text-white">
+            <div class="text-[11px] font-semibold opacity-80 mb-1">Good morning 👋</div>
+            <div class="font-extrabold text-lg leading-tight">How are you feeling today, Sophea?</div>
+            <div class="mt-3 flex gap-2 text-[11px] font-bold">
+                <button onclick="switchScreen('checker')" class="bg-white/20 hover:bg-white/30 px-3 py-1.5 rounded-lg flex items-center gap-1 transition-all">
+                    <svg xmlns='http://www.w3.org/2000/svg' class='w-3.5 h-3.5' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.5'><path d='M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2z'/><path d='M12 6v6l4 2'/></svg>
+                    Check Symptoms
+                </button>
+                <button onclick="switchScreen('consult')" class="bg-white/20 hover:bg-white/30 px-3 py-1.5 rounded-lg flex items-center gap-1 transition-all">
+                    <svg xmlns='http://www.w3.org/2000/svg' class='w-3.5 h-3.5' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.5'><path d='M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z'/></svg>
+                    Ask a Doctor
+                </button>
+            </div>
+        </div>
+        <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-start gap-3">
+            <div class="bg-amber-400 rounded-xl p-2 shrink-0"><svg xmlns='http://www.w3.org/2000/svg' class='w-4 h-4 text-white' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.5'><path d='M18 8h1a4 4 0 0 1 0 8h-1'/><path d='M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z'/><line x1='6' y1='1' x2='6' y2='4'/><line x1='10' y1='1' x2='10' y2='4'/><line x1='14' y1='1' x2='14' y2='4'/></svg></div>
+            <div>
+                <div class="font-bold text-amber-900 text-xs">⚠ Dengue Alert — Phnom Penh</div>
+                <div class="text-[11px] text-amber-700 mt-0.5">Cases elevated in Khan Chamkarmon. Stay hydrated and use mosquito repellent.</div>
+            </div>
+        </div>
+        <div>
+            <div class="font-bold text-slate-700 text-xs mb-2">Quick Health Topics</div>
+            <div class="grid grid-cols-2 gap-2">
+                ${['🦟 Dengue Prevention','💊 OTC Medications','🏥 Nearest Clinic','💧 Dehydration Tips'].map(t=>`<button class="bg-white border border-slate-200 rounded-xl p-3 text-left text-[11px] font-medium text-slate-700 hover:border-indigo-400 hover:bg-indigo-50 transition-all">${t}</button>`).join('')}
+            </div>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-2xl p-4">
+            <div class="font-bold text-slate-700 text-xs mb-2 flex items-center gap-1">
+                <svg xmlns='http://www.w3.org/2000/svg' class='w-3.5 h-3.5 text-indigo-500' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'><path d='M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2'/><circle cx='9' cy='7' r='4'/><path d='M23 21v-2a4 4 0 0 0-3-3.87'/><path d='M16 3.13a4 4 0 0 1 0 7.75'/></svg>
+                Community Feed
+            </div>
+            <div class="space-y-2 text-[11px] text-slate-600">
+                <div class="flex gap-2"><span class="bg-blue-100 text-blue-700 font-bold px-1.5 py-0.5 rounded text-[9px]">MD</span><span>"Fever + joint pain = consider dengue. Visit a clinic if over 3 days."</span></div>
+                <div class="flex gap-2"><span class="bg-green-100 text-green-700 font-bold px-1.5 py-0.5 rounded text-[9px]">RN</span><span>"Stay hydrated — 2–3L water/day during dengue season."</span></div>
+            </div>
+        </div>
+    </div>`,
+
+    checker: () => `
+    <div class="app-screen bg-slate-50 overflow-y-auto no-scrollbar" id="screen-checker-inner">
+        ${state.checkerStep === 0 ? `
+        <div class="p-5 space-y-4">
+            <div class="font-bold text-slate-800 text-sm flex items-center gap-2">
+                <div class="bg-indigo-600 p-1.5 rounded-lg"><svg xmlns='http://www.w3.org/2000/svg' class='w-4 h-4 text-white' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.5'><polygon points='12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2'/></svg></div>
+                AI Symptom Checker
+            </div>
+            <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+                <div>
+                    <label class="text-[11px] font-bold text-slate-600 block mb-1">Describe your symptoms</label>
+                    <textarea id="symptom-input" class="w-full border border-slate-300 rounded-xl p-3 text-xs text-slate-800 resize-none focus:outline-none focus:border-indigo-400" rows="3" placeholder="e.g. high fever for 2 days, headache, rash on arms..."></textarea>
+                </div>
+                <div>
+                    <label class="text-[11px] font-bold text-slate-600 block mb-2">Quick symptom tags</label>
+                    <div class="flex flex-wrap gap-1.5" id="symptom-tags">
+                        ${['High Fever','Headache','Joint Pain','Nausea','Rash','Fatigue','Cough','Chills'].map(s=>`<button onclick="toggleTag(this,'${s}')" class="symptom-tag bg-slate-100 text-slate-600 text-[10px] font-medium px-2.5 py-1 rounded-full border border-slate-300 hover:border-indigo-400 transition-all">${s}</button>`).join('')}
+                    </div>
+                </div>
+                <div class="flex gap-2">
+                    <div class="flex-1">
+                        <label class="text-[11px] font-bold text-slate-600 block mb-1">Duration</label>
+                        <select class="w-full border border-slate-300 rounded-xl p-2 text-xs text-slate-700 focus:outline-none">
+                            <option>1 day</option><option>2 days</option><option selected>3 days</option><option>4+ days</option>
+                        </select>
+                    </div>
+                    <div class="flex-1">
+                        <label class="text-[11px] font-bold text-slate-600 block mb-1">Severity (1–5)</label>
+                        <select class="w-full border border-slate-300 rounded-xl p-2 text-xs text-slate-700 focus:outline-none">
+                            <option>1 – Mild</option><option>2</option><option selected>3 – Moderate</option><option>4</option><option>5 – Severe</option>
+                        </select>
+                    </div>
+                </div>
+                <button onclick="runDiagnosis()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs py-3 rounded-xl transition-all flex items-center justify-center gap-2">
+                    <svg xmlns='http://www.w3.org/2000/svg' class='w-4 h-4' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.5'><polygon points='12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2'/></svg>
+                    Run AI Diagnosis
+                </button>
+            </div>
+            <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-3 text-[10px] text-indigo-700">
+                ⚡ <strong>Preset demo:</strong> <button onclick="fillPreset()" class="underline font-bold">Fill dengue symptoms</button> and run diagnosis
+            </div>
+        </div>` : `
+        <div class="p-5 space-y-4" id="checker-result">
+            <div class="flex items-center justify-between">
+                <span class="font-bold text-slate-800 text-sm">AI Analysis Results</span>
+                <button onclick="resetChecker()" class="text-[10px] text-indigo-600 font-bold underline">← New Check</button>
+            </div>
+            <div class="bg-amber-50 border-2 border-amber-400 rounded-2xl p-4">
+                <div class="flex items-center gap-2 mb-2">
+                    <span class="bg-amber-400 text-white text-[10px] font-black px-2 py-0.5 rounded-full uppercase">⚠ Priority Flag</span>
+                    <span class="text-xs font-bold text-amber-800">Suspected Dengue Fever</span>
+                </div>
+                <div class="text-[11px] text-amber-700 space-y-1">
+                    <div class="flex justify-between"><span>Confidence match:</span><span class="font-bold">87%</span></div>
+                    <div class="w-full bg-amber-200 h-1.5 rounded-full"><div class="bg-amber-500 h-full rounded-full" style="width:87%"></div></div>
+                </div>
+                <p class="text-[11px] text-amber-800 mt-2 leading-relaxed">High fever (3 days), severe joint pain, and rash pattern are consistent with dengue fever, currently elevated in your area. Platelet monitoring recommended.</p>
+            </div>
+            <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-2">
+                <div class="text-xs font-bold text-slate-700 mb-2">Recommended Actions</div>
+                ${[
+                    ['🏥','Visit a partner clinic within 24 hours','High','text-red-600'],
+                    ['💧','Increase fluid intake (3L+/day)','Medium','text-amber-600'],
+                    ['🚫','Avoid NSAIDs (aspirin/ibuprofen)','Important','text-red-500'],
+                    ['📋','Request CBC blood test for platelet count','Suggested','text-indigo-600'],
+                ].map(([ic,txt,pri,col])=>`<div class="flex items-start gap-2 text-[11px]"><span class="text-base leading-none mt-0.5">${ic}</span><div class="flex-1"><span class="text-slate-700">${txt}</span></div><span class="text-[9px] font-bold ${col}">${pri}</span></div>`).join('')}
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <button onclick="switchScreen('consult')" class="bg-indigo-600 text-white text-[11px] font-bold py-2.5 rounded-xl hover:bg-indigo-700 transition-all">💬 Consult a Doctor</button>
+                <button onclick="switchScreen('community')" class="bg-slate-200 text-slate-700 text-[11px] font-bold py-2.5 rounded-xl hover:bg-slate-300 transition-all">👥 Ask Community</button>
+            </div>
+            <div class="bg-indigo-950 text-indigo-300 rounded-xl p-3 text-[10px] text-center font-medium">
+                📅 A 3-day follow-up survey will be sent automatically — this generates the behavioral data loop.
+            </div>
+        </div>`}
+    </div>`,
+
+    community: () => `
+    <div class="app-screen bg-slate-50 overflow-y-auto no-scrollbar p-4 space-y-3">
+        <div class="font-bold text-slate-800 text-sm flex items-center gap-2">
+            <div class="bg-cyan-500 p-1.5 rounded-lg"><svg xmlns='http://www.w3.org/2000/svg' class='w-4 h-4 text-white' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'><path d='M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2'/><circle cx='9' cy='7' r='4'/><path d='M23 21v-2a4 4 0 0 0-3-3.87'/><path d='M16 3.13a4 4 0 0 1 0 7.75'/></svg></div>
+            Expert Community
+        </div>
+        <div class="bg-indigo-600 rounded-2xl p-4 text-white">
+            <div class="text-[11px] font-bold mb-2 opacity-80">Ask the Community</div>
+            <textarea class="w-full bg-white/10 border border-white/20 rounded-xl p-2.5 text-[11px] resize-none focus:outline-none placeholder-white/50 text-white" rows="2" placeholder="e.g. My 3-year-old has a fever — when should I go to a clinic?"></textarea>
+            <button class="mt-2 bg-white text-indigo-700 text-[11px] font-black px-4 py-1.5 rounded-lg hover:bg-indigo-50 transition-all">Post Question</button>
+        </div>
+        ${[
+            {badge:'MD',bc:'bg-blue-100 text-blue-700',name:'Dr. Sovannak Pich',time:'2h ago',q:'Is dengue fever dangerous for pregnant women?',a:'Yes — dengue during pregnancy requires immediate specialist evaluation. Platelet levels must be monitored closely. Please visit a clinic today.',upvotes:34},
+            {badge:'RN',bc:'bg-green-100 text-green-700',name:'Nurse Chenda Ly',time:'5h ago',q:'How long does dengue fever last?',a:'Typically 4–10 days. High fever usually breaks around day 3–5. Seek care immediately if platelet count drops or you see bleeding signs.',upvotes:21},
+            {badge:'PharmD',bc:'bg-purple-100 text-purple-700',name:'Pharm. Ratana Sok',time:'1d ago',q:'Can I take paracetamol for dengue?',a:'Yes — paracetamol (acetaminophen) is safe for dengue fever. AVOID aspirin and ibuprofen as they increase bleeding risk.',upvotes:48},
+        ].map(p=>`
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-2">
+            <div class="flex items-center gap-2">
+                <span class="text-[10px] font-black px-2 py-0.5 rounded ${p.bc}">${p.badge}</span>
+                <span class="font-bold text-xs text-slate-800">${p.name}</span>
+                <span class="text-[10px] text-slate-400 ml-auto">${p.time}</span>
+            </div>
+            <div class="text-[11px] font-bold text-slate-700">Q: ${p.q}</div>
+            <div class="text-[11px] text-slate-600 leading-relaxed bg-slate-50 rounded-xl p-2.5 border-l-2 border-indigo-400">
+                ${p.a}
+            </div>
+            <div class="flex items-center gap-3 text-[10px] text-slate-500">
+                <button class="flex items-center gap-1 hover:text-indigo-600 transition-colors">👍 ${p.upvotes}</button>
+                <button class="hover:text-indigo-600 transition-colors">💬 Reply</button>
+                <button class="hover:text-indigo-600 transition-colors">🔗 Share</button>
+            </div>
+        </div>`).join('')}
+    </div>`,
+
+    consult: () => `
+    <div class="app-screen bg-slate-50 flex flex-col" id="screen-consult-inner">
+        <div class="p-4 border-b border-slate-200 flex items-center gap-3 bg-white shrink-0">
+            <div class="relative">
+                <div class="w-9 h-9 rounded-full bg-indigo-600 flex items-center justify-center text-white font-black text-sm">S</div>
+                <span class="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-emerald-500 rounded-full border-2 border-white"></span>
+            </div>
+            <div>
+                <div class="font-bold text-slate-800 text-xs">Dr. Sokha Chea</div>
+                <div class="text-[10px] text-emerald-600 font-medium">● Online · Phnom Penh Hospital</div>
+            </div>
+            <div class="ml-auto text-right">
+                <div class="text-[10px] text-slate-500">Consultation fee</div>
+                <div class="font-extrabold text-indigo-600 text-sm">$3.00</div>
+            </div>
+        </div>
+        <div class="flex-1 overflow-y-auto no-scrollbar p-4 space-y-3" id="chat-messages">
+            <div class="flex justify-center"><span class="text-[10px] bg-slate-200 text-slate-500 px-3 py-1 rounded-full">Today · 9:45 AM</span></div>
+            <div class="flex gap-2 items-end">
+                <div class="w-7 h-7 rounded-full bg-indigo-600 flex items-center justify-center text-white font-black text-[10px] shrink-0">S</div>
+                <div class="bg-white border border-slate-200 rounded-2xl rounded-bl-sm p-3 max-w-[80%] text-[11px] text-slate-700 leading-relaxed shadow-sm">
+                    Hello! I've reviewed your AI check results. High fever, joint pain, and rash for 3 days — this does look consistent with dengue fever. Have you been able to get a blood test yet?
+                </div>
+            </div>
+            <div id="chat-dynamic"></div>
+        </div>
+        <div class="p-3 bg-white border-t border-slate-200 shrink-0">
+            <div class="flex gap-2">
+                <input id="chat-input" type="text" class="flex-1 bg-slate-100 rounded-xl px-3 py-2 text-[11px] text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-300" placeholder="Type your message...">
+                <button onclick="sendChatMessage()" class="bg-indigo-600 text-white px-3 py-2 rounded-xl hover:bg-indigo-700 transition-all">
+                    <svg xmlns='http://www.w3.org/2000/svg' class='w-4 h-4' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.5'><line x1='22' y1='2' x2='11' y2='13'/><polygon points='22 2 15 22 11 13 2 9 22 2'/></svg>
+                </button>
+            </div>
+        </div>
+    </div>`,
+};
+
+// ─── Screen switching with slide transitions ──────────────
+function switchScreen(name, fromTour = false) {
+    const dir = NAV_ORDER.indexOf(name) >= NAV_ORDER.indexOf(state.currentScreen) ? 'forward' : 'backward';
+    const container = document.getElementById('app-screen-container');
+    const oldScreen = container.querySelector('.app-screen');
+
+    state.prevScreen = state.currentScreen;
+    state.currentScreen = name;
+
+    // Update nav
+    NAV_ORDER.forEach(n => {
+        const btn = document.getElementById('nav-' + n);
+        if (!btn) return;
+        if (n === name) {
+            btn.className = 'flex flex-col items-center space-y-1 text-indigo-900 transition-colors';
+            btn.querySelector('span').className = 'text-[10px] font-bold';
+        } else {
+            btn.className = 'flex flex-col items-center space-y-1 text-slate-400 transition-colors';
+            btn.querySelector('span').className = 'text-[10px] font-medium';
+        }
+    });
+
+    // Build new screen element
+    const newEl = document.createElement('div');
+    newEl.innerHTML = SCREENS[name]();
+    const inner = newEl.firstElementChild;
+    inner.classList.add('app-screen');
+    inner.classList.add(dir === 'forward' ? 'screen-enter-from-right' : 'screen-enter-from-left');
+    container.appendChild(inner);
+
+    // Exit old screen
+    if (oldScreen) {
+        oldScreen.classList.add(dir === 'forward' ? 'screen-exit-to-left' : 'screen-exit-to-right');
+        setTimeout(() => oldScreen.remove(), 380);
+    }
+
+    // Animate new screen in
+    requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+            inner.classList.remove('screen-enter-from-right', 'screen-enter-from-left');
+            inner.classList.add('screen-entering');
+            setTimeout(() => {
+                inner.classList.remove('screen-entering');
+                inner.classList.add('screen-idle');
+                lucide.createIcons();
+            }, 380);
+        });
+    });
+
+    logEntry(name, fromTour);
+    updateDataStep(name);
+    if (name === 'checker') state.checkerStep = 0;
+}
+
+function logEntry(screen, fromTour) {
+    const ts = new Date().toLocaleTimeString('en-US',{hour12:false});
+    const msgs = {
+        home: `[TRACK] Screen transition → HOME (session resumed)`,
+        checker: `[TRACK] Screen → AI_CHECKER | data_collection: active`,
+        community: `[TRACK] Screen → COMMUNITY_QA | engagement: social_health_query`,
+        consult: `[TRACK] Screen → DOCTOR_CONSULT | intent: paid_consultation`,
+    };
+    addLog(`[${ts}] ${msgs[screen]}`, fromTour ? 'text-slate-400' : 'text-cyan-300');
+}
+
+function addLog(msg, cls='text-cyan-300') {
+    const el = document.getElementById('log-console');
+    if (!el) return;
+    const line = document.createElement('div');
+    line.className = cls;
+    line.textContent = msg;
+    el.appendChild(line);
+    el.scrollTop = el.scrollHeight;
+}
+
+// ─── Data step tracking ───────────────────────────────────
+const DATA_STEPS = [
+    'Symptom\nInput',
+    'AI\nDiagnosis',
+    'Community\n/ Consult',
+    '3-Day\nFollow-up',
+    'Behavior\nLogged',
+];
+
+function buildDataFlow() {
+    const el = document.getElementById('data-flow-diagram');
+    if (!el) return;
+    el.innerHTML = '';
+    DATA_STEPS.forEach((label, i) => {
+        const step = document.createElement('div');
+        step.id = `flow-step-${i}`;
+        step.className = `flow-step flex flex-col items-center min-w-[70px] bg-slate-950 border border-slate-800 rounded-xl p-2 text-center`;
+        step.innerHTML = `<div class="flow-num w-6 h-6 rounded-full bg-slate-800 text-slate-500 text-[10px] font-black flex items-center justify-center mb-1">${i+1}</div><div class="text-[9px] text-slate-500 leading-tight whitespace-pre-line font-medium">${label}</div>`;
+        el.appendChild(step);
+        if (i < DATA_STEPS.length - 1) {
+            const arrow = document.createElement('div');
+            arrow.className = 'flow-arrow shrink-0 text-slate-700 self-center';
+            arrow.textContent = '›';
+            el.appendChild(arrow);
+        }
+    });
+    highlightDataStep(0);
+}
+
+function highlightDataStep(idx) {
+    DATA_STEPS.forEach((_, i) => {
+        const el = document.getElementById(`flow-step-${i}`);
+        if (!el) return;
+        el.classList.remove('active');
+        if (i <= idx) el.classList.add('active');
+    });
+}
+
+function updateDataStep(screen) {
+    const map = { home: 0, checker: 1, community: 2, consult: 2 };
+    const step = map[screen] !== undefined ? map[screen] : state.currentDataStep;
+    if (step > state.currentDataStep) state.currentDataStep = step;
+    highlightDataStep(state.currentDataStep);
+}
+
+// ─── AI Checker logic ─────────────────────────────────────
+function toggleTag(btn, symptom) {
+    btn.classList.toggle('bg-indigo-100');
+    btn.classList.toggle('border-indigo-400');
+    btn.classList.toggle('text-indigo-700');
+    btn.classList.toggle('bg-slate-100');
+    btn.classList.toggle('border-slate-300');
+    btn.classList.toggle('text-slate-600');
+}
+
+function fillPreset() {
+    const input = document.getElementById('symptom-input');
+    if (input) input.value = 'High fever for 3 days (39.5°C), severe joint and muscle pain, rash spreading on arms, fatigue, headache behind eyes.';
+    document.querySelectorAll('.symptom-tag').forEach(t => {
+        if (['High Fever','Headache','Joint Pain','Rash','Fatigue'].includes(t.textContent)) {
+            t.classList.add('bg-indigo-100','border-indigo-400','text-indigo-700');
+            t.classList.remove('bg-slate-100','border-slate-300','text-slate-600');
+        }
+    });
+    const ts = new Date().toLocaleTimeString('en-US',{hour12:false});
+    addLog(`[${ts}] [INPUT] Symptom preset loaded: dengue profile (fever+joint+rash)`, 'text-slate-400');
+}
+
+function runDiagnosis() {
+    const ts = new Date().toLocaleTimeString('en-US',{hour12:false});
+    addLog(`[${ts}] [AI] Diagnosis request submitted → model: Synapse-MedLM-v2`, 'text-yellow-400');
+    state.checkerStep = 1;
+    state.currentDataStep = Math.max(state.currentDataStep, 1);
+    highlightDataStep(state.currentDataStep);
+
+    // Simulate loading
+    const container = document.getElementById('app-screen-container');
+    const old = container.querySelector('.app-screen');
+    if (old) old.style.opacity = '0.5';
+    setTimeout(() => {
+        if (old) old.style.opacity = '1';
+        const newEl = document.createElement('div');
+        newEl.innerHTML = SCREENS['checker']();
+        const inner = newEl.firstElementChild;
+        inner.classList.add('app-screen','screen-idle');
+        if (old) old.remove();
+        container.appendChild(inner);
+        lucide.createIcons();
+        const ts2 = new Date().toLocaleTimeString('en-US',{hour12:false});
+        addLog(`[${ts2}] [AI] Result: Suspected Dengue Fever | confidence: 87% | flag: HIGH`, 'text-amber-400');
+        addLog(`[${ts2}] [TRACK] Follow-up scheduled: +72h survey queued for user ID_syn_usr_9f4k2`, 'text-emerald-400');
+        setTimeout(() => showNotification(), 3000);
+    }, 1200);
+}
+
+function resetChecker() {
+    state.checkerStep = 0;
+    switchScreen('checker');
+}
+
+// ─── Follow-up notification ───────────────────────────────
+function showNotification() {
+    const n = document.getElementById('app-notification');
+    if (n) n.classList.add('show');
+    state.currentDataStep = Math.max(state.currentDataStep, 3);
+    highlightDataStep(state.currentDataStep);
+    const ts = new Date().toLocaleTimeString('en-US',{hour12:false});
+    addLog(`[${ts}] [NOTIFY] 3-day follow-up push notification delivered`, 'text-pink-400');
+}
+
+function handleFollowUpResponse(type) {
+    const n = document.getElementById('app-notification');
+    if (n) n.classList.remove('show');
+    state.currentDataStep = 4;
+    highlightDataStep(4);
+    const ts = new Date().toLocaleTimeString('en-US',{hour12:false});
+    const labels = {
+        visited_clinic: 'CLINIC_VISIT (partner referral confirmed)',
+        took_medicine: 'SELF_MEDICATED (OTC — paracetamol)',
+        no_action: 'NO_ACTION_TAKEN / RECOVERED',
+    };
+    addLog(`[${ts}] [FOLLOW-UP] Response logged: ${labels[type]}`, 'text-emerald-300');
+    addLog(`[${ts}] [DATA] Causal chain complete: AI_flag → notification → behavior_logged ✓`, 'text-emerald-400');
+    addLog(`[${ts}] [B2B] Record anonymized and queued for data license batch export`, 'text-indigo-400');
+}
+
+// ─── Doctor Chat ──────────────────────────────────────────
+const DOCTOR_REPLIES = [
+    "Based on what you're describing, I strongly recommend getting a CBC blood test today — platelet count is key with dengue.",
+    "That's normal at this stage. Keep monitoring your temperature every 4 hours and avoid NSAIDs completely.",
+    "Great — the partner clinic on Street 310 has same-day dengue test availability. I'll send you a referral note.",
+    "Please rest and maintain high fluid intake. Coconut water is excellent for electrolyte balance.",
+];
+let replyIdx = 0;
+
+function sendChatMessage() {
+    const input = document.getElementById('chat-input');
+    if (!input || !input.value.trim()) return;
+    const msg = input.value.trim();
+    input.value = '';
+
+    const chatEl = document.getElementById('chat-dynamic');
+    if (!chatEl) return;
+
+    // User bubble
+    const userBubble = document.createElement('div');
+    userBubble.className = 'flex justify-end';
+    userBubble.innerHTML = `<div class="bg-indigo-600 text-white rounded-2xl rounded-br-sm p-3 max-w-[80%] text-[11px] leading-relaxed">${msg}</div>`;
+    chatEl.appendChild(userBubble);
+    chatEl.parentElement.scrollTop = chatEl.parentElement.scrollHeight;
+
+    const ts = new Date().toLocaleTimeString('en-US',{hour12:false});
+    addLog(`[${ts}] [CONSULT] User message sent → Dr. Chea (session: active)`, 'text-cyan-300');
+
+    // Typing indicator
+    const typingEl = document.createElement('div');
+    typingEl.className = 'flex gap-2 items-end';
+    typingEl.innerHTML = `<div class="w-7 h-7 rounded-full bg-indigo-600 flex items-center justify-center text-white font-black text-[10px] shrink-0">S</div><div class="typing-indicator"><div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div></div>`;
+    chatEl.appendChild(typingEl);
+    chatEl.parentElement.scrollTop = chatEl.parentElement.scrollHeight;
+
+    setTimeout(() => {
+        typingEl.remove();
+        const reply = DOCTOR_REPLIES[replyIdx % DOCTOR_REPLIES.length];
+        replyIdx++;
+        const docBubble = document.createElement('div');
+        docBubble.className = 'flex gap-2 items-end';
+        docBubble.innerHTML = `<div class="w-7 h-7 rounded-full bg-indigo-600 flex items-center justify-center text-white font-black text-[10px] shrink-0">S</div><div class="bg-white border border-slate-200 rounded-2xl rounded-bl-sm p-3 max-w-[80%] text-[11px] text-slate-700 leading-relaxed shadow-sm">${reply}</div>`;
+        chatEl.appendChild(docBubble);
+        chatEl.parentElement.scrollTop = chatEl.parentElement.scrollHeight;
+        const ts2 = new Date().toLocaleTimeString('en-US',{hour12:false});
+        addLog(`[${ts2}] [CONSULT] Doctor reply delivered | session_value: $3.00 revenue`, 'text-emerald-400');
+    }, 1800 + Math.random() * 800);
+}
+
+// ─── Revenue Slider ───────────────────────────────────────
+function updateRevenue(users) {
+    users = parseInt(users);
+    document.getElementById('slider-users-display').textContent = users.toLocaleString();
+    const consult = users * 0.15 * 3.00;
+    const b2b = users * 0.50;
+    const total = consult + b2b;
+    const arr = total * 12;
+    document.getElementById('rev-consult').textContent = '$' + Math.round(consult).toLocaleString();
+    document.getElementById('rev-b2b').textContent = '$' + Math.round(b2b).toLocaleString();
+    document.getElementById('rev-total').textContent = '$' + Math.round(total).toLocaleString();
+    document.getElementById('rev-arr').textContent = '$' + Math.round(arr).toLocaleString();
+}
+
+// ─── KPI Animated Counters ────────────────────────────────
+function animateCounter(id, target, suffix, duration, barId, barTarget) {
+    const el = document.getElementById(id);
+    const bar = document.getElementById(barId);
+    if (!el) return;
+    const start = performance.now();
+    function frame(now) {
+        const progress = Math.min((now - start) / duration, 1);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        el.textContent = Math.round(eased * target) + suffix;
+        if (bar) bar.style.width = (eased * barTarget) + '%';
+        if (progress < 1) requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+}
+
+// ─── Investor Note Popovers ───────────────────────────────
+function togglePopover(id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const isHidden = el.classList.contains('hidden');
+    // Close all
+    document.querySelectorAll('.info-popover').forEach(p => p.classList.add('hidden'));
+    if (isHidden) el.classList.remove('hidden');
+}
+document.addEventListener('click', (e) => {
+    if (!e.target.closest('.info-btn') && !e.target.closest('.info-popover')) {
+        document.querySelectorAll('.info-popover').forEach(p => p.classList.add('hidden'));
+    }
+});
+
+// ─── Tour ─────────────────────────────────────────────────
+const TOUR_STEPS = [
+    {
+        title: 'Mobile App Simulator',
+        description: 'This is the mobile app simulator — it mirrors what Cambodian middle-class users see on their phones. Tap "AI Checker" to begin the patient journey.',
+        targetId: 'phone-frame',
+        action: null,
+    },
+    {
+        title: 'Step 1: AI Symptom Checker',
+        description: 'The app is now showing the AI Checker screen. Symptoms are automatically filled with a dengue profile. Watch the diagnosis run in 3 seconds.',
+        targetId: 'phone-frame',
+        action: () => { switchScreen('checker', true); setTimeout(fillPreset, 800); },
+    },
+    {
+        title: 'Step 2: AI Diagnosis Result',
+        description: 'Synapse AI flags "Suspected Dengue Fever" with 87% confidence. This triggers a follow-up survey in 72 hours — the core of the behavioral data loop.',
+        targetId: 'phone-frame',
+        action: () => setTimeout(runDiagnosis, 500),
+    },
+    {
+        title: 'Step 3: 3-Day Follow-up Survey',
+        description: 'A push notification appears asking what action the user took. This response closes the causal data loop: AI advice → real-world behavior.',
+        targetId: 'phone-frame',
+        action: () => setTimeout(showNotification, 500),
+    },
+    {
+        title: 'Step 4: Live Behavioral Log',
+        description: 'Every action generates an anonymized log entry here. This is the raw data pipeline feeding the B2B licensing business.',
+        targetId: 'section-log',
+        action: null,
+    },
+    {
+        title: 'Step 5: Revenue Projection',
+        description: 'Drag the slider to see how revenue scales. At 10,000 users, MRR exceeds $20K — a fraction of the addressable market.',
+        targetId: 'section-revenue',
+        action: null,
+    },
+];
+
+let tourTimeout = null;
+
+function startTour() {
+    state.tourActive = true;
+    state.tourStep = 0;
+    document.getElementById('tour-backdrop').classList.remove('hidden');
+    document.getElementById('tour-spotlight').classList.remove('hidden');
+    document.getElementById('tour-card').classList.remove('hidden');
+    showTourStep(0);
+}
+
+function showTourStep(idx) {
+    if (idx < 0 || idx >= TOUR_STEPS.length) { endTour(); return; }
+    state.tourStep = idx;
+    const step = TOUR_STEPS[idx];
+
+    document.getElementById('tour-title').textContent = `${idx + 1}/${TOUR_STEPS.length} — ${step.title}`;
+    document.getElementById('tour-desc').textContent = step.description;
+    document.getElementById('btn-tour-prev').style.display = idx === 0 ? 'none' : '';
+    document.getElementById('btn-tour-next').textContent = idx === TOUR_STEPS.length - 1 ? '✓ Finish' : 'Next →';
+
+    // Dots
+    const dots = document.getElementById('tour-step-dots');
+    dots.innerHTML = '';
+    TOUR_STEPS.forEach((_, i) => {
+        const d = document.createElement('div');
+        d.className = 'tour-step-dot' + (i === idx ? ' active' : '');
+        dots.appendChild(d);
+    });
+
+    // Spotlight target
+    const target = document.getElementById(step.targetId);
+    if (target) {
+        const rect = target.getBoundingClientRect();
+        const pad = 12;
+        const spot = document.getElementById('tour-spotlight');
+        spot.style.left   = (rect.left - pad) + 'px';
+        spot.style.top    = (rect.top - pad + window.scrollY) + 'px';
+        spot.style.width  = (rect.width + pad*2) + 'px';
+        spot.style.height = (rect.height + pad*2) + 'px';
+        spot.style.display = 'block';
+        target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+        // Card position
+        const card = document.getElementById('tour-card');
+        const cardWidth = 320;
+        let left = rect.left;
+        let top = rect.bottom + 20 + window.scrollY;
+        if (left + cardWidth > window.innerWidth - 20) left = window.innerWidth - cardWidth - 20;
+        if (top + 220 > window.scrollY + window.innerHeight) top = rect.top + window.scrollY - 240;
+        card.style.left = Math.max(10, left) + 'px';
+        card.style.top  = top + 'px';
+    }
+
+    // Run action
+    if (step.action) step.action();
+}
+
+function nextTourStep() { showTourStep(state.tourStep + 1); }
+function prevTourStep() { showTourStep(state.tourStep - 1); }
+function endTour() {
+    state.tourActive = false;
+    if (tourTimeout) clearTimeout(tourTimeout);
+    document.getElementById('tour-backdrop').classList.add('hidden');
+    document.getElementById('tour-spotlight').classList.add('hidden');
+    document.getElementById('tour-card').classList.add('hidden');
+}
+
+// ─── Fullscreen ───────────────────────────────────────────
+function toggleFullscreen() {
+    if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+    } else {
+        document.exitFullscreen();
+    }
+}
+
+// ─── Init ─────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+    lucide.createIcons();
+
+    // Build first screen
+    const container = document.getElementById('app-screen-container');
+    const el = document.createElement('div');
+    el.innerHTML = SCREENS['home']();
+    const inner = el.firstElementChild;
+    inner.classList.add('app-screen','screen-idle');
+    container.appendChild(inner);
+
+    buildDataFlow();
+
+    // KPI animated counters (slight delay for drama)
+    setTimeout(() => {
+        animateCounter('kpi-users',   142, '',  1800, 'bar-users',    28.4);
+        animateCounter('kpi-clinics',   4, '',  1400, 'bar-clinics',  80);
+        animateCounter('kpi-followup', 74, '',  2000, 'bar-followup', 74);
+    }, 400);
+
+    lucide.createIcons();
+});
+</script>
+</body>
+</html>
